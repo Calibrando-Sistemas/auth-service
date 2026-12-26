@@ -21,7 +21,6 @@ dist/
 
 # Maven
 target/
-dist/
 
 # JetBrains IDE
 .idea/
@@ -50,3 +49,6 @@ Thumbs.db
 
 /.env
 /k3s/auth-secret.yaml
+/.vscode/launch.json
+/auth-service.tar
+/.vscode/

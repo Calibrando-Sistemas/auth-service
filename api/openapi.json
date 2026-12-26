@@ -3,6 +3,7 @@
   "info": {
     "title": "Auth Service API",
     "description": "API para autenticación y autorización",
+    "contact": {},
     "version": "1.0.0"
   },
   "servers": [

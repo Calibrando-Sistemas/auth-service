@@ -5,10 +5,6 @@ on:
   push:
     branches:
       - 'study/**'
-    paths-ignore:
-      - 'api/**'
-      - 'apim/**'
-      - '.github/workflows/apim.yaml'
 
 jobs:
   deploy:
