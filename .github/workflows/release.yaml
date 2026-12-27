@@ -1,0 +1,83 @@
+
+name: Release Auth Service
+
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-auth-service
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: [self-hosted, Linux, X64]
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Read version
+        id: version
+        run: |
+          VERSION=$(mvn help:evaluate \
+            -Dexpression=project.version \
+            -q -DforceStdout)
+
+          TAG="auth-service-v${VERSION}"
+
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Create Git tag
+        run: |
+          TAG="${{ steps.version.outputs.tag }}"
+
+          if git ls-remote --exit-code --tags origin "refs/tags/$TAG"; then
+            echo "::error::El tag $TAG ya existe."
+            exit 1
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git tag -a "$TAG" -m "Release $TAG"
+          git push origin "$TAG"
+
+      - name: Build application
+        run: |
+          mvn clean package -DskipTests
+
+      - name: Build Docker image
+        run: |
+          docker build \
+            -t auth-service:${{ steps.version.outputs.version }} .
+
+      - name: Import image into k3s
+        run: |
+          docker save auth-service:${{ steps.version.outputs.version }} \
+            -o /tmp/auth-service.tar
+
+          sudo k3s ctr images import /tmp/auth-service.tar
+
+      - name: Deploy to Kubernetes
+        run: |
+          sudo k3s kubectl set image \
+            deployment/auth-service \
+            app-security=auth-service:${{ steps.version.outputs.version }} \
+            -n gage
+
+          sudo k3s kubectl rollout status \
+            deployment/auth-service \
+            -n gage \
+            --timeout=180s
+
+      - name: Cleanup
+        if: always()
+        run: rm -f /tmp/auth-service.tar

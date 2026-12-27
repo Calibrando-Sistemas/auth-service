@@ -1,0 +1,107 @@
+
+name: Validate Release
+
+on:
+  pull_request:
+    branches:
+      - main
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  validate:
+    runs-on: [self-hosted, Linux, X64]
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+
+      - name: Validate SemVer
+        shell: bash
+        env:
+          BASE_BRANCH: ${{ github.event.pull_request.base.ref }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+
+          git fetch origin "$BASE_BRANCH" --tags
+
+          # Último tag publicado
+          LAST_TAG=$(git tag -l 'auth-service-v[0-9]*' \
+            --sort=-version:refname | head -n 1)
+
+          if [ -z "$LAST_TAG" ]; then
+            echo "::error::No existe una versión inicial."
+            exit 1
+          fi
+
+          LAST_VERSION="${LAST_TAG#auth-service-v}"
+
+          # Versión declarada en Maven
+          CURRENT_VERSION=$(mvn help:evaluate \
+            -Dexpression=project.version \
+            -q -DforceStdout)
+
+          if [[ ! "$CURRENT_VERSION" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
+            echo "::error::Versión Maven inválida: $CURRENT_VERSION"
+            exit 1
+          fi
+
+          IFS='.' read -r MAJOR MINOR PATCH <<< "$LAST_VERSION"
+
+          # Obtener commits del PR
+          COMMITS=$(gh pr view "$PR_NUMBER" \
+            --json commits \
+            --jq '.commits[].messageHeadline + "\n" + .commits[].messageBody')
+
+          BUMP="none"
+
+          while IFS= read -r MESSAGE; do
+            [[ -z "$MESSAGE" ]] && continue
+
+            if [[ "$MESSAGE" =~ BREAKING\ CHANGE: ]] ||
+               [[ "$MESSAGE" =~ ^[a-zA-Z]+(\([^)]*\))?!: ]]; then
+              BUMP="major"
+              break
+            elif [[ "$MESSAGE" =~ ^feat(\([^)]*\))?: ]] && \
+                 [[ "$BUMP" != "major" ]]; then
+              BUMP="minor"
+            elif [[ "$MESSAGE" =~ ^fix(\([^)]*\))?: ]] && \
+                 [[ "$BUMP" == "none" ]]; then
+              BUMP="patch"
+            fi
+          done <<< "$COMMITS"
+
+          case "$BUMP" in
+            major)
+              EXPECTED="$((MAJOR + 1)).0.0"
+              ;;
+            minor)
+              EXPECTED="$MAJOR.$((MINOR + 1)).0"
+              ;;
+            patch)
+              EXPECTED="$MAJOR.$MINOR.$((PATCH + 1))"
+              ;;
+            none)
+              echo "::error::No se encontró un commit feat, fix o BREAKING CHANGE."
+              exit 1
+              ;;
+          esac
+
+          if [ "$CURRENT_VERSION" != "$EXPECTED" ]; then
+            echo "::error::Versión incorrecta."
+            echo "Última versión: $LAST_VERSION"
+            echo "Incremento detectado: $BUMP"
+            echo "Versión esperada: $EXPECTED"
+            echo "Versión en POM: $CURRENT_VERSION"
+            exit 1
+          fi
+
+          echo "Validación SemVer exitosa: $CURRENT_VERSION"
