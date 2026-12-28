@@ -28,7 +28,7 @@ public class AuthServiceImpl implements AuthService {
                     new UsernamePasswordAuthenticationToken(req.username(), req.password())
             );
             UserSecurity user = (UserSecurity) auth.getPrincipal();
-            String token = jwtUtil.generateAccessToken(user.getUsername());
+            String token = jwtUtil.generateAccessToken(user.getUsername(), user.getAuthorities());
             return new AuthResponse(
                     token,
                     user.getUsername(),
