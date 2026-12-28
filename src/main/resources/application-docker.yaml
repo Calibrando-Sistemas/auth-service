@@ -39,10 +39,22 @@ logging:
     root: INFO
 
     # Spring Security
-    org.springframework.security: DEBUG
+    org.springframework.security: TRACE
+    org.springframework.security.authentication: TRACE
+    org.springframework.security.authorization: TRACE
+    org.springframework.security.web: TRACE
+
+    # Spring Web
+    org.springframework.web: DEBUG
+    org.springframework.http.converter: DEBUG
 
     # Hibernate
     org.hibernate.SQL: DEBUG
+    org.hibernate.orm.jdbc.bind: TRACE
+    org.hibernate.orm.jdbc.extract: TRACE
+
+    # HikariCP
+    com.zaxxer.hikari: DEBUG
 
     # Aplicación
     com.gage.security: DEBUG

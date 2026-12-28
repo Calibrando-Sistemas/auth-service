@@ -5,21 +5,30 @@ import io.jsonwebtoken.*;
 import io.jsonwebtoken.io.Decoders;
 import io.jsonwebtoken.security.Keys;
 import lombok.AllArgsConstructor;
+import org.springframework.security.core.GrantedAuthority;
 import org.springframework.stereotype.Component;
 
 import javax.crypto.SecretKey;
+import java.util.Collection;
 import java.util.Date;
+import java.util.List;
 
 @Component
 @AllArgsConstructor
 public class JwtUtil {
 
+    private static final String AUTHORITIES_CLAIM = "authorities";
+
     private final JwtProperties jwtProperties;
 
     // Generar token de acceso
-    public String generateAccessToken(String username) {
+    public String generateAccessToken(String username, Collection<? extends GrantedAuthority> authorities) {
         return Jwts.builder()
                 .setSubject(username)
+                .claim(AUTHORITIES_CLAIM, authorities
+                        .stream()
+                        .map(GrantedAuthority::getAuthority)
+                        .toList())
                 .setIssuedAt(new Date(System.currentTimeMillis()))
                 .setExpiration(new Date(System.currentTimeMillis() + jwtProperties.time().expiration()))
                 .signWith(getSignatureKey(), SignatureAlgorithm.HS256)
