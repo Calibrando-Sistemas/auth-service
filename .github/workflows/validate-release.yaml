@@ -91,24 +91,28 @@ jobs:
 
           # Determinar incremento SemVer
           BUMP="none"
-
+          
+          BREAKING_PATTERN='BREAKING CHANGE:'
+          MAJOR_PATTERN='^[a-zA-Z]+(\([^)]+\))?!:'
+          MINOR_PATTERN='^feat(\([^)]+\))?:'
+          PATCH_PATTERN='^fix(\([^)]+\))?:'
+          
           while IFS= read -r MESSAGE; do
-            [[ -z "$MESSAGE" ]] && continue
-
-            if [[ "$MESSAGE" =~ BREAKING\ CHANGE: ]] ||
-               [[ "$MESSAGE" =~ ^[a-zA-Z]+(\([^)]*\))?!: ]]; then
-              BUMP="major"
-              break
-
-            elif [[ "$MESSAGE" =~ ^feat(\([^)]*\))?: ]] && \
-                 [[ "$BUMP" != "major" ]]; then
-              BUMP="minor"
-
-            elif [[ "$MESSAGE" =~ ^fix(\([^)]*\))?: ]] && \
-                 [[ "$BUMP" == "none" ]]; then
-              BUMP="patch"
-            fi
-
+          [[ -z "$MESSAGE" ]] && continue
+        
+          if [[ "$MESSAGE" =~ $BREAKING_PATTERN ]] ||
+          [[ "$MESSAGE" =~ $MAJOR_PATTERN ]]; then
+          BUMP="major"
+          break
+        
+          elif [[ "$MESSAGE" =~ $MINOR_PATTERN ]]; then
+          BUMP="minor"
+        
+          elif [[ "$MESSAGE" =~ $PATCH_PATTERN ]] &&
+          [[ "$BUMP" == "none" ]]; then
+          BUMP="patch"
+          fi
+          
           done <<< "$COMMITS"
 
           # Calcular versión esperada
