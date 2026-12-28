@@ -35,9 +35,45 @@ jobs:
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
 
-      - name: Create Git tag
+      - name: Build application
+        run: mvn clean package -DskipTests
+
+      - name: Build Docker image
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
-          TAG="${{ steps.version.outputs.tag }}"
+          docker build -t auth-service:${VERSION} .
+
+      - name: Import image into k3s
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          docker save auth-service:${VERSION} \
+            -o /tmp/auth-service.tar
+
+          sudo k3s ctr images import /tmp/auth-service.tar
+
+      - name: Deploy to Kubernetes
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+
+          sudo k3s kubectl set image \
+            deployment/auth-service \
+            app-security=auth-service:${VERSION} \
+            -n gage
+
+          sudo k3s kubectl rollout status \
+            deployment/auth-service \
+            -n gage \
+            --timeout=180s
+
+      - name: Create Git tag
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          set -euo pipefail
 
           if git ls-remote --exit-code --tags origin "refs/tags/$TAG"; then
             echo "::error::El tag $TAG ya existe."
@@ -50,34 +86,30 @@ jobs:
           git tag -a "$TAG" -m "Release $TAG"
           git push origin "$TAG"
 
-      - name: Build application
+      - name: Cleanup old DESA images
+        if: success()
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        shell: bash
         run: |
-          mvn clean package -DskipTests
+          set -euo pipefail
 
-      - name: Build Docker image
-        run: |
-          docker build \
-            -t auth-service:${{ steps.version.outputs.version }} .
+          echo "Limpiando imágenes antiguas de Docker..."
 
-      - name: Import image into k3s
-        run: |
-          docker save auth-service:${{ steps.version.outputs.version }} \
-            -o /tmp/auth-service.tar
+          docker images auth-service \
+            --format '{{.Repository}}:{{.Tag}}' \
+            | grep -vxF "auth-service:${VERSION}" \
+            | xargs -r docker image rm
 
-          sudo k3s ctr images import /tmp/auth-service.tar
+          echo "Limpiando imágenes antiguas de k3s..."
 
-      - name: Deploy to Kubernetes
-        run: |
-          sudo k3s kubectl set image \
-            deployment/auth-service \
-            app-security=auth-service:${{ steps.version.outputs.version }} \
-            -n gage
+          sudo k3s ctr images ls -q \
+            | grep '^docker.io/library/auth-service:' \
+            | grep -vxF "docker.io/library/auth-service:${VERSION}" \
+            | xargs -r sudo k3s ctr images rm
 
-          sudo k3s kubectl rollout status \
-            deployment/auth-service \
-            -n gage \
-            --timeout=180s
+          echo "Limpieza DESA completada."
 
-      - name: Cleanup
+      - name: Cleanup temporary files
         if: always()
         run: rm -f /tmp/auth-service.tar
