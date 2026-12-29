@@ -120,9 +120,10 @@ metadata:
 spec:
   ingressClassName: traefik
   rules:
-    - http:
+    - host: locallyingress.gage.com
+      http:
         paths:
-          - path: /api/auth
+          - path: /auth-service/v1
             pathType: Prefix
             backend:
               service:
